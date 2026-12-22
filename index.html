@@ -76,12 +76,18 @@ textarea{min-height:76px;resize:vertical}
 .row.total{font-size:21px;font-weight:700}
 .big{font-size:36px;font-weight:700;letter-spacing:-.6px;line-height:1.1}
 .sheet{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
-.sheet .ttl{background:#fff;border-bottom:1px solid var(--line);padding:calc(14px + env(safe-area-inset-top)) 18px 14px;font-size:20px;font-weight:700;overflow-wrap:anywhere}
+.sheet{animation:in .24s cubic-bezier(.2,.8,.2,1);box-shadow:-8px 0 24px rgba(0,0,0,.10)}
+.sheet.bye{transform:translateX(100%);transition:transform .2s ease-in;pointer-events:none}
+@keyframes in{from{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}.sheet.bye{transition:none}}
+.sheet .ttl{background:#fff;border-bottom:1px solid var(--line);padding:calc(4px + env(safe-area-inset-top)) 6px 4px;display:grid;grid-template-columns:minmax(84px,1fr) minmax(0,auto) minmax(84px,1fr);align-items:center;min-height:calc(54px + env(safe-area-inset-top))}
+.sheet .ttl b{font-size:17.5px;font-weight:700;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.back{justify-self:start;display:flex;align-items:center;gap:3px;background:none;border:0;color:var(--gold);font-size:17.5px;font-weight:500;padding:0 14px 0 6px;min-height:46px}
+.back svg{width:13px;height:22px}
 .sheet .body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-.sheet .in{max-width:680px;margin:0 auto;padding:4px 16px 32px}
+.sheet .in{max-width:680px;margin:0 auto;padding:4px 16px calc(32px + env(safe-area-inset-bottom))}
 .sheet .foot{background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
 .sheet .foot div{display:flex;gap:10px;max-width:648px;margin:0 auto}
-.sheet .foot .btn:first-child:not(:last-child){flex:0 0 34%}
 .models{display:flex;flex-direction:column;gap:8px}
 .model{display:flex;align-items:center;gap:12px;background:#fff;border:2px solid var(--line);border-radius:14px;padding:9px;text-align:left;width:100%;font-size:16.5px;font-weight:600}
 .model.on{border-color:var(--ink)}
@@ -307,13 +313,20 @@ function toast(text,undo){var o=document.getElementById("toastBox");if(o)o.remov
   var t=h("div",{class:"toast",id:"toastBox",role:"status"},h("span",null,text),undo?h("button",{onclick:function(){t.remove();undo()}},"Отменить"):null);document.body.appendChild(t);toastT=setTimeout(function(){t.remove()},5000)}
 function snap(){return JSON.stringify(D)}
 function undoTo(s){return function(){D=JSON.parse(s);save();closeAll();render();toast("Отменено")}}
-function back(){var s=stack.pop();if(s)s.remove();if(!stack.length)document.body.style.overflow=""}
-function closeAll(){while(stack.length)back()}
+function drop(){var s=stack.pop();if(!stack.length)document.body.style.overflow="";return s}
+function back(){var s=drop();if(!s)return;if(document.activeElement&&s.contains(document.activeElement))document.activeElement.blur();s.style.transition="";s.style.transform="";s.classList.add("bye");setTimeout(function(){s.remove()},210)}
+function closeAll(){while(stack.length)drop().remove()}
+/* свайп от левого края, как в обычных приложениях */
+function swipe(s){var x0=null,y0=0,dx=0,go=false,t0=0;
+  s.addEventListener("touchstart",function(e){var t=e.touches[0];if(e.touches.length===1&&t.clientX<28){x0=t.clientX;y0=t.clientY;dx=0;go=false;t0=Date.now()}else x0=null},{passive:true});
+  s.addEventListener("touchmove",function(e){if(x0===null)return;var t=e.touches[0];dx=t.clientX-x0;if(!go){if(Math.abs(t.clientY-y0)>12&&Math.abs(t.clientY-y0)>dx){x0=null;return}if(dx<8)return;go=true;s.style.animation="none";s.style.transition="none"}if(e.cancelable)e.preventDefault();s.style.transform="translateX("+Math.max(0,dx)+"px)"},{passive:false});
+  function end(e){if(x0===null)return;x0=null;if(!go)return;var ok=e.type==="touchend"&&(dx>s.clientWidth*.33||(dx>50&&Date.now()-t0<300));if(ok&&stack[stack.length-1]===s){s.style.transition="transform .2s ease-out";s.style.transform="translateX(100%)";drop();s.style.pointerEvents="none";setTimeout(function(){s.remove()},210)}else{s.style.transition="transform .2s ease-out";s.style.transform=""}}
+  s.addEventListener("touchend",end);s.addEventListener("touchcancel",end)}
 function done(text,s){save();closeAll();render();toast(text,s?undoTo(s):null)}
 function sheet(title,body,okText,ok){
   var tb=document.getElementById("toastBox");if(tb)tb.remove();
-  var s=h("div",{class:"sheet",role:"dialog","aria-label":title},h("div",{class:"ttl"},title),h("div",{class:"body"},h("div",{class:"in"},body)),
-    h("div",{class:"foot"},h("div",null,h("button",{class:"btn",onclick:back},"Назад"),okText?h("button",{class:"btn primary",onclick:ok},okText):null)));
+  var s=h("div",{class:"sheet",role:"dialog","aria-label":title},h("div",{class:"ttl"},h("button",{type:"button",class:"back",onclick:back},h("span",{style:"display:flex",html:'<svg viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2L2 11l9 9"/></svg>'}),"Назад"),h("b",null,title)),h("div",{class:"body"},h("div",{class:"in"},body)),
+    okText?h("div",{class:"foot"},h("div",null,h("button",{class:"btn primary",onclick:ok},okText))):null);swipe(s);
   document.body.appendChild(s);stack.push(s);document.body.style.overflow="hidden";return s}
 function inp(type,v,attrs){var a=Object.assign({type:type==="number"?"text":type,value:v==null?"":v},attrs||{});if(type==="number"){a.inputmode="decimal";a.autocomplete="off"}return h("input",a)}
 function sel(options,v){return h("select",null,options.map(function(o){return h("option",{value:o[0],selected:String(o[0])===String(v)},o[1])}))}
@@ -339,15 +352,16 @@ function oilOptions(first){var a=D.oils.filter(function(o){return +o.ml>0}),b=D.
   return[["",first]].concat(a.map(function(o){return[o.id,o.name+" — "+litres(o.ml)]}),b.map(function(o){return[o.id,o.name+" — нет в наличии"]}))}
 
 /* ---------- Новый клиент = продажа аппарата ---------- */
+function oilNames(first){return[["",first]].concat(D.oils.map(function(o){return[o.id,o.name]}))}
 function newClient(){
   var tier=0,plan="month",dev=(D.devices.filter(function(d){return +d.stock>0})[0]||D.devices[0]||{}).id||"";
-  var name=inp("text","",{placeholder:"Например, кофейня «Утро»"}),phone=inp("tel","",{placeholder:"0700 123 456"}),addr=inp("text","",{placeholder:"Киевская 120"}),notes=h("textarea",{placeholder:"Вход со двора, спросить Айгерим"});
-  var date=inp("date",today()),oil=sel(oilOptions("Выбери аромат"),""),ml=inp("number",""),cnt=inp("number",""),every=inp("number",28);
-  var models=h("div",{class:"models"}),next=h("div",{class:"note"}),stockNote=h("div",{class:"note",style:"color:var(--red)"});
+  var name=inp("text","",{placeholder:"Например, кофейня «Утро»"}),phone=inp("tel","",{placeholder:"0700 123 456"}),who=inp("text","",{placeholder:"Айгерим"}),addr=inp("text","",{placeholder:"Киевская 120"}),notes=h("textarea",{placeholder:"Вход со двора"});
+  var date=inp("date",today()),oil=sel(oilNames("Выбери аромат"),""),ml=inp("number",""),cnt=inp("number",""),every=inp("number",28);
+  var models=h("div",{class:"models"}),next=h("div",{class:"note"});
   var priceRow=row("Аппарат",""),totalRow=row("Клиент платит","","total"),disc=check("Скидка 10%",false,calc),first=check("Первый месяц",true,calc);
   function T(){return st().tiers[tier]}
   function setTier(){ml.value=Math.round(T().ml/T().dev);cnt.value=T().dev;calc()}
-  function drawModels(){models.innerHTML="";D.devices.forEach(function(d){add(models,h("button",{type:"button",class:"model"+(d.id===dev?" on":""),"aria-pressed":d.id===dev?"true":"false",onclick:function(){dev=d.id;drawModels();calc()}},photo(d,"ph"),h("span",null,d.name,h("div",{class:"sub"},"На складе: "+(+d.stock||0)))))})}
+  function drawModels(){models.innerHTML="";D.devices.forEach(function(d){add(models,h("button",{type:"button",class:"model"+(d.id===dev?" on":""),"aria-pressed":d.id===dev?"true":"false",onclick:function(){dev=d.id;drawModels();calc()}},photo(d,"ph"),h("span",null,d.name)))})}
   function n(){return Math.max(1,Math.round(val(cnt)))}
   function nums(){
     var pack=plan==="p6"||plan==="p12",base=pack?T()[plan]:T().device,off=disc.i.checked?Math.round(base*.1):0;
@@ -364,13 +378,12 @@ function newClient(){
     first.b.textContent=money(plan==="single"?refillPrice(val(ml)*n()):T().month);
     totalRow.lastChild.textContent=money(x.sum);
     next.textContent="Следующая заправка: "+fmt(addDays(date.value||today(),Math.max(1,Math.round(val(every))||28)))+". Посчиталась сама.";
-    var d=byId(D.devices,dev);stockNote.textContent=d&&+d.stock<n()?"На складе только "+(+d.stock||0)+" шт. этой модели":"";
   }
   [ml,cnt,every,date].forEach(function(e){e.addEventListener("input",calc);e.addEventListener("change",calc)});
   drawModels();setTier();
-  var body=[fld("Название",name),fld("Телефон",phone),fld("Адрес",addr),
+  var body=[fld("Название",name),fld("Адрес",addr),h("div",{class:"g2"},fld("Телефон",phone),fld("Имя",who)),
     h("label",null,"Площадь"),seg(st().tiers.map(function(t,i){return[i,t.name]}),0,function(i){tier=i;setTier()}),
-    h("label",null,"Аппарат"),models,stockNote,
+    h("label",null,"Аппарат"),models,
     fld("Аромат",oil),
     h("div",{class:"g2"},fld("Лить в аппарат, мл",ml),fld("Сколько аппаратов",cnt)),
     h("div",{class:"g2"},fld("Дата установки",date),fld("Заправка раз в, дней",every)),next,
@@ -382,7 +395,7 @@ function newClient(){
     if(!oil.value){oil.scrollIntoView({block:"center"});toast("Выбери аромат");return}
     if(!val(ml)){ml.scrollIntoView({block:"center"});ml.focus();toast("Впиши, сколько мл лить");return}
     var s=snap(),x=nums(),d0=date.value||today(),iv=Math.max(1,Math.round(val(every))||28);
-    var c={id:uid(),name:nm,phone:phone.value.trim(),address:addr.value.trim(),notes:notes.value.trim(),tier:tier,mode:plan==="single"?"single":"sub",device:dev,devCount:n(),oil:oil.value,ml:val(ml),intervalDays:iv,price:T().month,lastRefill:d0,nextRefill:addDays(d0,iv),paidUntil:null,active:true,history:[],createdAt:today()};
+    var c={id:uid(),name:nm,phone:phone.value.trim(),contact:who.value.trim(),address:addr.value.trim(),notes:notes.value.trim(),tier:tier,mode:plan==="single"?"single":"sub",device:dev,devCount:n(),oil:oil.value,ml:val(ml),intervalDays:iv,price:T().month,lastRefill:d0,nextRefill:addDays(d0,iv),paidUntil:null,active:true,history:[],createdAt:today()};
     var d=byId(D.devices,dev),o=byId(D.oils,c.oil),dn=(d?d.name:"аппарат")+", "+c.devCount+" шт.";
     if(d)d.stock=Math.max(0,(+d.stock||0)-c.devCount);if(o)o.ml=Math.max(0,(+o.ml||0)-total(c));
     hist(c,{d:d0,type:"device",n:c.devCount,ml:total(c),oil:c.oil,text:"Продан аппарат: "+dn+(x.off?" (скидка 10%)":"")});
@@ -403,6 +416,7 @@ function openClient(c){
       row("Аромат",aroma(c)||"—"),on?row("Следующая заправка",fmt(c.nextRefill)):null,row("Заправка раз в",c.intervalDays+" "+plural(c.intervalDays,"день","дня","дней")),
       c.mode==="single"?row("Цена заправки",money(refillPrice(total(c)))):row("Подписка в месяц",money(c.price)),row("Оплата",p.text)),
     c.address?h("a",{class:"sub",style:"margin-top:14px;padding:6px 0",href:"https://2gis.kg/bishkek/search/"+encodeURIComponent(c.address),target:"_blank",rel:"noopener"},c.address):null,
+    c.phone||c.contact?h("div",{style:"padding:6px 0"},[c.phone,c.contact].filter(Boolean).join(", ")):null,
     c.notes?h("div",{class:"note"},c.notes):null,
     t?h("div",{class:"g2 mt"},h("a",{class:"btn",href:"tel:+"+t},"Позвонить"),h("a",{class:"btn",href:"https://wa.me/"+t,target:"_blank",rel:"noopener"},"WhatsApp")):null,
     on?h("div",{class:"g2 mt"},h("button",{class:"btn primary",onclick:function(){refill(c)}},"Заправил"),c.mode==="single"?h("button",{class:"btn",onclick:function(){editClient(c)}},"Изменить"):h("button",{class:"btn in",onclick:function(){payment(c)}},"Оплата")):null,
@@ -415,17 +429,17 @@ function openClient(c){
   sheet(c.name,body);
 }
 function editClient(c){
-  var name=inp("text",c.name),phone=inp("tel",c.phone),addr=inp("text",c.address),notes=h("textarea");notes.value=c.notes||"";
-  var oil=sel(oilOptions(c.aromaName||"Не выбран"),c.oil),dev=sel([["","Не указан"]].concat(D.devices.map(function(d){return[d.id,d.name]})),c.device);
+  var name=inp("text",c.name),phone=inp("tel",c.phone),who=inp("text",c.contact),addr=inp("text",c.address),notes=h("textarea");notes.value=c.notes||"";
+  var oil=sel(oilNames(c.aromaName||"Не выбран"),c.oil),dev=sel([["","Не указан"]].concat(D.devices.map(function(d){return[d.id,d.name]})),c.device);
   var ml=inp("number",c.ml),cnt=inp("number",c.devCount||1),every=inp("number",c.intervalDays),price=inp("number",c.price);
   var mode=sel([["sub","Подписка по месяцам"],["single","Платит за каждую заправку"]],c.mode);
-  sheet("Изменить",[fld("Название",name),fld("Телефон",phone),fld("Адрес",addr),fld("Аромат",oil),fld("Аппарат",dev),
+  sheet("Изменить",[fld("Название",name),fld("Адрес",addr),h("div",{class:"g2"},fld("Телефон",phone),fld("Имя",who)),fld("Аромат",oil),fld("Аппарат",dev),
     h("div",{class:"g2"},fld("Лить в аппарат, мл",ml),fld("Сколько аппаратов",cnt)),fld("Заправка раз в, дней",every),
     fld("Как платит",mode),fld("Подписка в месяц, сом",price),fld("Заметка",notes)],"Сохранить",function(){
       if(!name.value.trim()){toast("Впиши название");return}
       var s=snap(),iv=Math.max(1,Math.round(val(every))||28);
       if(iv!==+c.intervalDays&&c.lastRefill)c.nextRefill=addDays(c.lastRefill,iv);
-      Object.assign(c,{name:name.value.trim(),phone:phone.value.trim(),address:addr.value.trim(),notes:notes.value.trim(),oil:oil.value,device:dev.value,ml:val(ml),devCount:Math.max(1,Math.round(val(cnt))),intervalDays:iv,mode:mode.value,price:val(price)});
+      Object.assign(c,{name:name.value.trim(),phone:phone.value.trim(),contact:who.value.trim(),address:addr.value.trim(),notes:notes.value.trim(),oil:oil.value,device:dev.value,ml:val(ml),devCount:Math.max(1,Math.round(val(cnt))),intervalDays:iv,mode:mode.value,price:val(price)});
       done("Сохранено",s)});
 }
 function refill(c){
@@ -463,7 +477,7 @@ function viewHome(){
     add(v,h("div",{class:"note",style:"margin-top:-6px"},"Взять с собой: "+Object.keys(need).map(function(k){return k+" "+need[k]+" мл"}).join(", ")))}
   if(!now.length)add(v,h("div",{class:"empty"},h("b",null,D.clients.length?"Сегодня заправок нет":"Клиентов пока нет"),D.clients.length?"Ниже видно, кто следующий.":"Добавь первого, и заправки появятся здесь сами."));
   now.forEach(function(c){var p=pay(c),tl=tel(c.phone),lateBy=diffDays(c.nextRefill,t);
-    add(v,h("div",{class:"card"},h("button",{style:"all:unset;display:block;width:100%;cursor:pointer",onclick:function(){openClient(c)}},h("div",{class:"name"},c.name),c.address?h("div",{class:"sub"},c.address):null,c.notes?h("div",{class:"sub"},c.notes):null),
+    add(v,h("div",{class:"card"},h("button",{style:"all:unset;display:block;width:100%;cursor:pointer",onclick:function(){openClient(c)}},h("div",{class:"name"},c.name),c.address?h("div",{class:"sub"},c.address):null,c.contact?h("div",{class:"sub"},"Обращаться: "+c.contact):null,c.notes?h("div",{class:"sub"},c.notes):null),
       h("div",null,h("span",{class:"tag grey"},(aroma(c)||"аромат не указан")+", "+total(c)+" мл"),lateBy>0?h("span",{class:"tag red"},"Просрочено на "+lateBy+" "+plural(lateBy,"день","дня","дней")):null,h("span",{class:"tag "+p.cls},p.text)),
       tl?h("div",{class:"g2 mt"},h("a",{class:"btn",href:"tel:+"+tl},"Позвонить"),h("a",{class:"btn",href:"https://wa.me/"+tl,target:"_blank",rel:"noopener"},"WhatsApp")):null,
       h("div",{class:"mt "+(p.due?"g2":"")},h("button",{class:"btn primary",onclick:function(){refill(c)}},"Заправил"),p.due?h("button",{class:"btn in",onclick:function(){payment(c)}},"Оплата"):null),
@@ -478,14 +492,14 @@ function viewClients(){
   var v=h("div"),box=h("div"),off=D.clients.length-active().length;
   add(v,h("button",{class:"btn primary",style:"margin-bottom:14px",onclick:newClient},"+ Новый клиент"));
   add(v,seg([["on","Активные "+active().length],["off","Неактивные "+off],["all","Общая база"]],U.cf,function(x){U.cf=x;draw()}));
-  var q=inp("search",U.search,{placeholder:"Поиск по имени, телефону, адресу","aria-label":"Поиск"});q.style.marginBottom="12px";q.addEventListener("input",function(){U.search=q.value;draw()});
+  var q=inp("search",U.search,{placeholder:"Название, имя, телефон, адрес","aria-label":"Поиск"});q.style.marginBottom="12px";q.addEventListener("input",function(){U.search=q.value;draw()});
   if(D.clients.length)add(v,q);add(v,box);
   function draw(){box.innerHTML="";var s=U.search.trim().toLowerCase(),sd=digits(s);
-    var list=D.clients.filter(function(c){if(U.cf==="on"&&c.active===false||U.cf==="off"&&c.active!==false)return false;return!s||[c.name,c.address,c.phone].join(" ").toLowerCase().indexOf(s)>=0||(sd.length>2&&digits(c.phone).indexOf(sd)>=0)}).sort(function(a,b){return(a.name||"").localeCompare(b.name||"")});
+    var list=D.clients.filter(function(c){if(U.cf==="on"&&c.active===false||U.cf==="off"&&c.active!==false)return false;return!s||[c.name,c.address,c.phone,c.contact].join(" ").toLowerCase().indexOf(s)>=0||(sd.length>2&&digits(c.phone).indexOf(sd)>=0)}).sort(function(a,b){return(a.name||"").localeCompare(b.name||"")});
     if(U.cf==="all"&&D.clients.length)add(box,h("div",{class:"note",style:"margin-top:0"},"Все, кого ты когда-либо вносил: "+D.clients.length));
     if(!list.length)add(box,h("div",{class:"empty"},h("b",null,s?"Никого не нашлось":U.cf==="off"?"Неактивных нет":"Пока пусто")));
     list.forEach(function(c){var p=pay(c),base=U.cf==="all";
-      add(box,h("button",{class:"li",onclick:function(){openClient(c)}},h("div",null,h("b",null,c.name||"Без названия"),h("div",{class:"sub"},base?[c.phone,"с "+fmt(c.createdAt)].filter(Boolean).join(" · "):U.cf==="off"?(c.phone||c.address||""):"Заправка "+when(c.nextRefill)),base?h("div",{class:"sub"},(c.active===false?"Неактивный":"Активный")+", всего заплатил "+money(paidTotal(c))):null),
+      add(box,h("button",{class:"li",onclick:function(){openClient(c)}},h("div",null,h("b",null,c.name||"Без названия"),h("div",{class:"sub"},base?[c.phone,c.contact,"с "+fmt(c.createdAt)].filter(Boolean).join(" · "):U.cf==="off"?(c.phone||c.address||""):"Заправка "+when(c.nextRefill)),base?h("div",{class:"sub"},(c.active===false?"Неактивный":"Активный")+", всего заплатил "+money(paidTotal(c))):null),
         base?h("span",{class:"chev"},"›"):U.cf==="off"?h("span",{class:"chev"},"›"):h("span",{class:"tag "+p.cls,style:"margin:0;white-space:nowrap"},c.mode==="single"?"разово":p.due?"не оплачено":"до "+fmt(c.paidUntil))))});
   }
   draw();return v;
@@ -541,30 +555,30 @@ function purchase(){
 function viewStock(){
   var v=h("div");add(v,h("button",{class:"btn primary",onclick:purchase},"+ Закуп"));
   add(v,h("h3",{class:"sec"},"Аппараты"));
-  D.devices.forEach(function(d){add(v,h("button",{class:"model",style:"margin-bottom:8px",onclick:function(){devSheet(d)}},photo(d,"ph"),h("span",{style:"flex:1;min-width:0"},d.name,h("div",{class:"sub"},"Встал в "+money(d.cost))),h("b",{style:"padding-right:6px;white-space:nowrap",class:+d.stock?"":"minus"},(+d.stock||0)+" шт.")))});
+  D.devices.forEach(function(d){add(v,h("button",{class:"model",style:"margin-bottom:8px",onclick:function(){devSheet(d)}},photo(d,"ph"),h("span",{style:"flex:1;min-width:0"},d.name),h("b",{style:"padding-right:6px;white-space:nowrap",class:+d.stock?"":"minus"},(+d.stock||0)+" шт.")))});
   add(v,h("button",{class:"btn link",onclick:function(){devSheet(null)}},"Добавить другую модель"));
   add(v,h("h3",{class:"sec"},"Масла"));
-  var item=function(o){add(v,h("button",{class:"li",onclick:function(){oilSheet(o)}},h("div",null,h("b",null,o.name),h("div",{class:"sub"},"1 л встаёт в "+money(o.costL||avgCostL()))),h("span",{class:"r",style:+o.ml?"":"color:var(--muted);font-weight:500"},+o.ml?litres(o.ml):"нет")))};
+  var item=function(o){add(v,h("button",{class:"li",onclick:function(){oilSheet(o)}},h("div",null,h("b",null,o.name)),h("span",{class:"r",style:+o.ml?"":"color:var(--muted);font-weight:500"},+o.ml?litres(o.ml):"нет")))};
   D.oils.filter(function(o){return +o.ml>0}).forEach(item);D.oils.filter(function(o){return!(+o.ml>0)}).forEach(item);
   add(v,h("button",{class:"btn link",onclick:function(){oilSheet(null)}},"Добавить другой аромат"));
   return v;
 }
 function oilSheet(o){var isNew=!o;o=o||{id:uid(),name:"",ml:0,costL:Math.round(avgCostL())};
   var n=inp("text",o.name),l=inp("number",String((+o.ml||0)/1000).replace(".",","));
-  sheet(isNew?"Новый аромат":o.name,[fld("Название",n),fld("Сколько сейчас есть, литров",l),h("div",{class:"box"},row("1 литр встаёт в",money(o.costL)),row("200 мл встаёт в",money(o.costL/5))),h("div",{class:"note"},"Себестоимость считается сама из закупа, вместе с доставкой."),
+  sheet(isNew?"Новый аромат":o.name,[fld("Название",n),fld("Сколько сейчас есть, литров",l),
     isNew?null:h("button",{class:"btn danger mt",onclick:function(){if(!confirm("Удалить «"+o.name+"» из списка?"))return;var s=snap();D.clients.forEach(function(c){if(c.oil===o.id){c.aromaName=o.name;c.oil=""}});D.oils=D.oils.filter(function(x){return x.id!==o.id});done("Удалено",s)}},"Удалить аромат")],"Сохранить",function(){
       if(!n.value.trim()){n.focus();toast("Впиши название");return}var s=snap();o.name=n.value.trim();o.ml=Math.round(val(l)*1000);if(isNew)D.oils.push(o);done("Сохранено",s)})}
 function devSheet(d){var isNew=!d;d=d||{id:uid(),name:"",stock:0,cost:0};
-  var n=inp("text",d.name),q=inp("number",d.stock),c=inp("number",d.cost||"");
-  sheet(isNew?"Новая модель":d.name,[MODELS[d.id]?view3d(d):null,fld("Название",n),fld("Сколько на складе, штук",q),fld("Во сколько мне встал 1 аппарат, сом",c),
+  var n=inp("text",d.name),q=inp("number",d.stock);
+  sheet(isNew?"Новая модель":d.name,[MODELS[d.id]?view3d(d):null,fld("Название",n),fld("Сколько на складе, штук",q),
     isNew||D.devices.length<2?null:h("button",{class:"btn danger mt",onclick:function(){if(!confirm("Удалить эту модель?"))return;var s=snap();D.devices=D.devices.filter(function(x){return x.id!==d.id});done("Удалено",s)}},"Удалить модель")],"Сохранить",function(){
       if(!n.value.trim()){n.focus();toast("Впиши название");return}
-      var s=snap();Object.assign(d,{name:n.value.trim(),stock:Math.round(val(q)),cost:Math.round(val(c))});if(isNew)D.devices.push(d);done("Сохранено",s)})}
+      var s=snap();Object.assign(d,{name:n.value.trim(),stock:Math.round(val(q))});if(isNew)D.devices.push(d);done("Сохранено",s)})}
 
 /* ================= ЕЩЁ ================= */
 function viewMore(){
   var v=h("div",{class:"menu"},h("h2",null,"Ещё"));
-  [["Помощник",askSheet],["Калькулятор",calcSheet],["Прайс для клиента",priceSheet],["Моя прибыль",profitSheet],["Копия базы",backupSheet]].forEach(function(x){add(v,h("button",{class:"li",onclick:x[1]},h("div",null,x[0]),h("span",{class:"chev"},"›")))});
+  [["Помощник",askSheet],["Калькулятор",calcSheet],["Прайс",priceSheet],["Моя прибыль",profitSheet],["Копия базы",backupSheet]].forEach(function(x){add(v,h("button",{class:"li",onclick:x[1]},h("div",null,x[0]),h("span",{class:"chev"},"›")))});
   return v;
 }
 function calcSheet(){
@@ -585,6 +599,13 @@ function profitSheet(){
   var a=active(),m=sum(a,clientMonth);
   var body=[h("div",{class:"card",style:"margin-top:14px"},h("div",{class:"sub",style:"margin:0 0 6px"},"С активных клиентов в месяц"),h("div",{class:"big "+(m<0?"minus":"plus")},money(m)))];
   if(a.length)body.push(a.map(function(c){return[c,clientMonth(c)]}).sort(function(x,y){return y[1]-x[1]}).map(function(x){return h("div",{class:"li"},h("div",null,x[0].name),h("span",{class:"r "+(x[1]<0?"minus":"plus")},money(x[1])))}));
+  var pr1=st().tiers[0].device;
+  body.push(h("h3",{class:"sec"},"Аппараты"));
+  body.push(h("table",null,h("tr",null,h("th",null,""),h("th",null,"Встаёт"),h("th",null,"Продаю"),h("th",null,"Прибыль")),D.devices.map(function(d){return h("tr",null,h("td",{class:"w"},d.name),h("td",null,num(d.cost)),h("td",null,num(pr1)),h("td",{class:pr1-d.cost<0?"minus":"plus"},h("b",null,num(pr1-d.cost))))})));
+  body.push(h("h3",{class:"sec"},"Масла"));
+  body.push(h("table",null,h("tr",null,h("th",null,""),h("th",null,"1 литр встаёт"),h("th",null,"200 мл")),D.oils.map(function(o){return h("tr",null,h("td",{class:"w"},o.name),h("td",null,num(o.costL)),h("td",null,num(o.costL/5)))})));
+  body.push(h("button",{class:"btn mt",onclick:editCost},"Изменить себестоимость"));
+  body.push(h("div",{class:"note"},"Доставка уже внутри. Когда вносишь закуп, себестоимость пересчитывается сама."));
   body.push(h("h3",{class:"sec"},"С одной заправки"));
   body.push(h("table",null,h("tr",null,h("th",null,"Объём"),h("th",null,"Встаёт"),h("th",null,"Продаю"),h("th",null,"Прибыль")),st().refill.slice().sort(function(a,b){return a[0]-b[0]}).map(function(r){var c=oilCost(r[0]);return h("tr",null,h("td",null,r[0]+" мл"),h("td",null,num(c)),h("td",null,num(r[1])),h("td",{class:"plus"},h("b",null,num(r[1]-c))))})));
   body.push(h("button",{class:"btn mt",onclick:editRefill},"Изменить цены заправок"));
@@ -595,6 +616,8 @@ function profitSheet(){
   body.push(h("div",{class:"note"},"Считаются масло и аппарат. Цена аппарата взята по модели «"+(D.devices[0]?D.devices[0].name:"—")+"». Налог и рекламу вноси в расходы."));
   sheet("Моя прибыль",body);
 }
+function editCost(){var F=[];function f(x,k){var i=inp("number",x[k]);F.push([x,k,i]);return fld(x.name,i)}
+  sheet("Себестоимость",[h("h3",{class:"sec"},"1 аппарат, сом"),D.devices.map(function(d){return f(d,"cost")}),h("h3",{class:"sec"},"1 литр масла, сом"),D.oils.map(function(o){return f(o,"costL")})],"Сохранить",function(){var s=snap();F.forEach(function(x){x[0][x[1]]=Math.round(val(x[2]))});done("Себестоимость сохранена",s)})}
 function editRefill(){var I=[],box=h("div");function line(a,b){var x=[inp("number",a,{"aria-label":"мл"}),inp("number",b,{"aria-label":"цена"})];I.push(x);add(box,h("div",{class:"g2",style:"margin-top:8px"},x[0],x[1]))}
   st().refill.forEach(function(r){line(r[0],r[1])});
   sheet("Цены заправок",[h("div",{class:"g2"},h("label",{style:"margin-bottom:0"},"Объём, мл"),h("label",{style:"margin-bottom:0"},"Цена, сом")),box,h("button",{class:"btn link mt",onclick:function(){line("","")}},"Добавить строку"),h("div",{class:"note"},"Чтобы убрать строку, сотри её цену.")],"Сохранить",function(){var r=I.map(function(x){return[val(x[0]),val(x[1])]}).filter(function(r){return r[0]&&r[1]}).sort(function(a,b){return a[0]-b[0]});if(!r.length){toast("Нужна хотя бы одна цена");return}var s=snap();st().refill=r;done("Цены сохранены",s)})}
@@ -749,7 +772,7 @@ function ask(text){
     return R(lab+": "+(L.length?pl(L.length,ZA):"заправок нет"),L.length?["Взять с собой: "+Object.keys(need).map(function(a){return a+" "+need[a]+" мл"}).join(", ")]:[],L,function(c){return[c.address,when(c.nextRefill),aroma(c)+" "+total(c)+" мл"].filter(Boolean).join(" · ")})}
   /* 8. склад */
   if(stock&&!byName&&!group&&!has("заведен","клиент","у кого")){
-    if(oils.length)return R(oils.length===1?oils[0].name+": "+(+oils[0].ml?litres(oils[0].ml):"нет в наличии"):"На складе",oils.length===1?["1 литр встал в "+money(oils[0].costL)]:oils.map(function(o){return o.name+": "+(+o.ml?litres(o.ml):"нет")}));
+    if(oils.length)return R(oils.length===1?oils[0].name+": "+(+oils[0].ml?litres(oils[0].ml):"нет в наличии"):"На складе",oils.length===1?[]:oils.map(function(o){return o.name+": "+(+o.ml?litres(o.ml):"нет")}));
     if(devs.length)return R("На складе: "+pl(sum(devs,function(d){return +d.stock||0}),AP),devs.map(function(d){return d.name+": "+(+d.stock||0)+" шт."}));
     var showD=has("аппарат","диффузор"),showO=has("масл","аромат","запах","литр"),both=showD===showO,hv=D.oils.filter(function(o){return +o.ml>0});
     return R("На складе",(showO&&!both?[]:D.devices.map(function(d){return d.name+": "+(+d.stock||0)+" шт."})).concat(showD&&!both?[]:hv.length?hv.map(function(o){return o.name+": "+litres(o.ml)}):["Масел нет"]))}
@@ -766,7 +789,7 @@ function ask(text){
   if(has("нов")&&(has("клиент","заведен","точк")||has("сколько"))&&!byName){var p5=period(),nw2=D.clients.filter(function(c){return inP(c.createdAt||"",p5)});return R("Новых: "+pl(nw2.length,CL),[p5.l],nw2)}
   /* 11. конкретный клиент или адрес */
   if(byName&&found.length&&!devs.length&&!oils.length){
-    if(found.length===1){var c=found[0],P=pay(c),dv=byId(D.devices,c.device),ls=["Адрес: "+(c.address||"не указан"),"Телефон: "+(c.phone||"не указан"),"Аппарат: "+(dv?dv.name:"не указан")+", "+(c.devCount||1)+" шт.","Аромат: "+(aroma(c)||"не указан")+", "+total(c)+" мл",c.active===false?"Клиент неактивный":"Следующая заправка: "+fmt(c.nextRefill),P.text.indexOf("Опла")===0?P.text:"Оплата: "+P.text];
+    if(found.length===1){var c=found[0],P=pay(c),dv=byId(D.devices,c.device),ls=["Адрес: "+(c.address||"не указан"),"Телефон: "+(c.phone||"не указан")+(c.contact?", "+c.contact:""),"Аппарат: "+(dv?dv.name:"не указан")+", "+(c.devCount||1)+" шт.","Аромат: "+(aroma(c)||"не указан")+", "+total(c)+" мл",c.active===false?"Клиент неактивный":"Следующая заправка: "+fmt(c.nextRefill),P.text.indexOf("Опла")===0?P.text:"Оплата: "+P.text];
       var fst=has("телефон","номер","позвон")?1:has("адрес","где","находит")?0:has("аромат","запах","масл")?3:has("аппарат","диффузор","модел")?2:has("оплат","плат")?5:-1;if(fst>0)ls.unshift(ls.splice(fst,1)[0]);
       return R(c.name,ls,[c],function(){return"Открыть карточку"})}
     return R("Нашёл: "+pl(found.length,CL),["Аппаратов: "+dn(found)],found)}
