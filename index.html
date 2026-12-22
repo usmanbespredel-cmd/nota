@@ -204,7 +204,7 @@ var KEY="nota2_db";
 var COST_L=1447; // 1 л: масло + доставка ($11 на 8 литров)
 var OILS=["Westin White Tea","Shangri-La","Hilton","Marriott","Terre d'Hermès","Black Opium","English Pear & Freesia","Lime Basil & Mandarin","Ritz-Carlton","Four Seasons","Le Labo Santal 33","Baccarat Rouge 540","Wood Sage & Sea Salt","Tom Ford Oud Wood","Lavender"];
 /* себестоимость: ¥270 / ¥270 / ¥135 + доставка $45 на 10 штук */
-var DEV=[["wall","Настенный с экраном",4,4035],["a500","A500 Bluetooth",4,4035],["mini","Маленький Bluetooth",2,2214]];
+var DEV=[["wall","P02",4,4035],["a500","A500",4,4035],["mini","Mini",2,2214]];
 /* 3D-модели аппаратов вшиты в приложение: img/<id>.webp и 25 поворотов img/<id>-0…24.webp */
 var MODELS={wall:1,a500:1,mini:1},FR=25,HERO=6;
 var DEF={
@@ -238,6 +238,7 @@ function upgrade(o){
     o.tx=o.tx.filter(function(t){return!(t.auto&&t.cat==="Бензин")});
     o.v=4;
   }
+  if(!o.names){var old={wall:"Настенный с экраном",a500:"A500 Bluetooth",mini:"Маленький Bluetooth"};o.devices.forEach(function(d){DEV.forEach(function(x){if(d.id===x[0]&&d.name===old[d.id])d.name=x[1]})});o.names=1}
   return o;
 }
 function load(){
@@ -646,7 +647,7 @@ function restore(text){
 
 /* ================= ПОМОЩНИК (без интернета) ================= */
 var OIL_WORDS={"Westin White Tea":"вестин весстин белыйчай уайт","Shangri-La":"шангри шангрила шанхри","Hilton":"хилтон хильтон","Marriott":"мариот марриот мариотт марриотт","Terre d'Hermès":"терре тере эрмес гермес hermes","Black Opium":"опиум блэк блек опиюм","English Pear & Freesia":"груша груш фрезия фрези","Lime Basil & Mandarin":"лайм базилик мандарин","Ritz-Carlton":"ритц риц карлтон","Four Seasons":"сизонс сизон сезонс форсизонс","Le Labo Santal 33":"сантал сандал лелабо лабо","Baccarat Rouge 540":"баккара бакара баккарат бакарат руж 540","Wood Sage & Sea Salt":"шалфей сейдж морская","Tom Ford Oud Wood":"форд уд томфорд","Lavender":"лаванда лаванд"};
-var DEV_WORDS={wall:"настенный настенн экран экраном дисплей",a500:"a500 а500 500",mini:"маленький маленьк мини мелкий"};
+var DEV_WORDS={wall:"p02 п02 р02 п2 p2 настенный настенн экран экраном дисплей",a500:"a500 а500 500",mini:"mini маленький маленьк мини мелкий"};
 var GENERIC="кофейня кафе салон ресторан барбершоп магазин отель гостиница бутик офис клиника стоматология фитнес клуб бар спа кальянная шоурум аптека".split(" ");
 var STOP="сколько какой какая какие каких каком какому кто кого кому где когда что чего как стоит стоят стоял установлен аппарат диффузор масло аромат запах клиент заведение точка адрес телефон номер улица ул проспект пр дом заправка заправить заправлять оплата оплатил платит деньги прибыль заработал доход расход потратил склад осталось остаток наличие есть нет все всего сегодня завтра послезавтра вчера неделя месяц год день дней этот прошлый следующий мне меня мой моя мои надо нужно для или про под при без его это там тут самый новый активный неактивный цена прайс продал продаю покажи скажи дай список сейчас уже еще база работа ехать литр мл сом типа модель bluetooth блютуз блютус январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь понедельник вторник среда четверг пятница суббота воскресенье aroma and the wood sea la le".split(" ");
 function toks(s){return String(s||"").toLowerCase().replace(/ё/g,"е").replace(/è|é/g,"e").replace(/[^a-zа-я0-9]+/g," ").trim().split(" ").filter(Boolean)}
@@ -663,6 +664,7 @@ function ask(text){
   var devs=D.devices.filter(function(d){var ws=(DEV_WORDS[d.id]||"").split(" ").concat(DEV_WORDS[d.id]?[]:toks(d.name).filter(function(w){return w.length>2&&!STOPS[stem(w)]})).filter(Boolean);
     return T.some(function(t,i){var ok=ws.some(function(w){return same(t,w)})&&!(t==="500"&&/^(мл|сом)/.test(T[i+1]||""));if(ok)used[t]=1;return ok})});
   if(!devs.length&&has("блютуз","блютус","bluetooth"))devs=D.devices.filter(function(d){return/bluetooth/i.test(d.name)});
+  if(/ [пpр] 0?2 /.test(raw)){var p2=byId(D.devices,"wall");if(p2&&devs.indexOf(p2)<0)devs.push(p2)}
   if(/ [аa] 500 /.test(raw)){var a5=byId(D.devices,"a500");if(a5&&devs.indexOf(a5)<0)devs.push(a5)}
   var joined=T.join(""),best=0,oils=[];
   D.oils.forEach(function(o){var ws=(OIL_WORDS[o.name]||"").split(" ").filter(Boolean),en=toks(o.name).filter(function(w){return w.length>2&&!STOPS[stem(w)]}),n=0,hit=[];
