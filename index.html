@@ -74,6 +74,13 @@ textarea{min-height:76px;resize:vertical}
 .row+.row,.check+.row{border-top:1px solid var(--line)}
 .row b{white-space:nowrap}
 .row.total{font-size:21px;font-weight:700}
+.row.pay{align-items:center;padding:7px 0}
+.pay .amt{display:flex;align-items:center;gap:4px;margin-right:-8px}
+.pay input{width:148px;min-height:46px;padding:8px 12px;text-align:right;font-size:20px;font-weight:700}
+.pen{width:46px;height:46px;border:0;background:none;color:var(--gold);display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0}
+.pen svg{width:23px;height:23px}
+.was{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:15px;padding-bottom:6px}
+.was button{border:0;background:none;color:var(--gold);font-size:15.5px;font-weight:600;min-height:44px;padding:0}
 .big{font-size:36px;font-weight:700;letter-spacing:-.6px;line-height:1.1}
 .sheet{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
 .sheet{animation:in .24s cubic-bezier(.2,.8,.2,1);box-shadow:-8px 0 24px rgba(0,0,0,.10)}
@@ -359,7 +366,7 @@ function newClient(){
   var name=inp("text","",{placeholder:"Например, кофейня «Утро»"}),phone=inp("tel","",{placeholder:"0700 123 456"}),who=inp("text","",{placeholder:"Айгерим"}),addr=inp("text","",{placeholder:"Киевская 120"}),notes=h("textarea",{placeholder:"Вход со двора"});
   var date=inp("date",today()),oil=sel(oilNames("Выбери аромат"),""),ml=inp("number",""),cnt=inp("number",""),every=inp("number",28);
   var models=h("div",{class:"models"}),next=h("div",{class:"note"});
-  var priceRow=row("Аппарат",""),totalRow=row("Клиент платит","","total"),disc=check("Скидка 10%",false,calc),first=check("Первый месяц",true,calc);
+  var priceRow=row("Аппарат",""),own=null,sumB=h("b"),sumI=inp("number","",{"aria-label":"Своя сумма"}),pen=h("button",{type:"button",class:"pen","aria-label":"Изменить сумму",onclick:function(){own=nums().list;sumI.value=own;calc();sumI.focus();sumI.select()},html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.5.5a2.100 2.100 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg>'}),totalRow=h("div",{class:"row total pay"},h("span",null,"Итого"),h("div",{class:"amt"},sumB,sumI,pen)),wasT=h("span"),was=h("div",{class:"was"},wasT,h("button",{type:"button",onclick:function(){own=null;calc()}},"Вернуть цену")),disc=check("Скидка 10%",false,calc),first=check("Первый месяц",true,calc);
   function T(){return st().tiers[tier]}
   function setTier(){ml.value=Math.round(T().ml/T().dev);cnt.value=T().dev;calc()}
   function drawModels(){models.innerHTML="";D.devices.forEach(function(d){add(models,h("button",{type:"button",class:"model"+(d.id===dev?" on":""),"aria-pressed":d.id===dev?"true":"false",onclick:function(){dev=d.id;drawModels();calc()}},photo(d,"ph"),h("span",null,d.name)))})}
@@ -367,7 +374,7 @@ function newClient(){
   function nums(){
     var pack=plan==="p6"||plan==="p12",base=pack?T()[plan]:T().device,off=disc.i.checked?Math.round(base*.1):0;
     var f=pack||!first.i.checked?0:plan==="single"?refillPrice(val(ml)*n()):T().month;
-    return{pack:pack,base:base,off:off,f:f,sum:base-off+f};
+    var l=base-off+f;return{pack:pack,base:base,off:off,f:f,list:l,own:own!==null&&own!==l,sum:own===null?l:own};
   }
   function calc(){
     var x=nums();
@@ -377,10 +384,11 @@ function newClient(){
     first.el.style.display=x.pack?"none":"";
     first.t.textContent=plan==="single"?"Первая заправка":"Первый месяц";
     first.b.textContent=money(plan==="single"?refillPrice(val(ml)*n()):T().month);
-    totalRow.lastChild.textContent=money(x.sum);
+    var ed=own!==null;sumB.textContent=money(x.sum);sumB.style.display=pen.style.display=ed?"none":"";sumI.style.display=ed?"":"none";totalRow.lastChild.style.marginRight=ed?"0":"";was.style.display=ed?"":"none";wasT.textContent="По прайсу "+money(x.list);
     next.textContent="Следующая заправка: "+fmt(addDays(date.value||today(),Math.max(1,Math.round(val(every))||28)))+". Посчиталась сама.";
   }
   [ml,cnt,every,date].forEach(function(e){e.addEventListener("input",calc);e.addEventListener("change",calc)});
+  sumI.addEventListener("input",function(){own=Math.round(val(sumI));calc()});
   drawModels();setTier();
   var body=[fld("Название",name),fld("Адрес",addr),h("div",{class:"g2"},fld("Телефон",phone),fld("Имя",who)),
     h("label",null,"Площадь"),seg(st().tiers.map(function(t,i){return[i,t.name]}),0,function(i){tier=i;setTier()}),
@@ -389,7 +397,7 @@ function newClient(){
     h("div",{class:"g2"},fld("Лить в аппарат, мл",ml),fld("Сколько аппаратов",cnt)),
     h("div",{class:"g2"},fld("Дата установки",date),fld("Заправка раз в, дней",every)),next,
     h("label",null,"Как платит"),seg([["month","Месяц"],["p6","6 мес"],["p12","12 мес"],["single","Разово"]],plan,function(p){plan=p;calc()}),
-    h("div",{class:"box"},priceRow,disc.el,first.el,totalRow),
+    h("div",{class:"box"},priceRow,disc.el,first.el,totalRow,was),
     fld("Заметка",notes)];
   sheet("Новый клиент",body,"Добавить",function(){
     var nm=name.value.trim();if(!nm){name.scrollIntoView({block:"center"});name.focus();toast("Впиши название");return}
@@ -399,11 +407,12 @@ function newClient(){
     var c={id:uid(),name:nm,phone:phone.value.trim(),contact:who.value.trim(),address:addr.value.trim(),notes:notes.value.trim(),tier:tier,mode:plan==="single"?"single":"sub",device:dev,devCount:n(),oil:oil.value,ml:val(ml),intervalDays:iv,price:T().month,lastRefill:d0,nextRefill:addDays(d0,iv),paidUntil:null,active:true,history:[],createdAt:today()};
     var d=byId(D.devices,dev),o=byId(D.oils,c.oil),dn=(d?d.name:"аппарат")+", "+c.devCount+" шт.";
     if(d)d.stock=Math.max(0,(+d.stock||0)-c.devCount);if(o)o.ml=Math.max(0,(+o.ml||0)-total(c));
-    hist(c,{d:d0,type:"device",n:c.devCount,ml:total(c),oil:c.oil,text:"Продан аппарат: "+dn+(x.off?" (скидка 10%)":"")});
-    if(x.pack){var m=plan==="p6"?6:12;c.paidUntil=addMonths(d0,m);c.pack={sum:x.sum,months:m,until:c.paidUntil};addTx("in","Аппарат + "+m+" мес.",x.sum,nm,c.id,d0)}
+    hist(c,{d:d0,type:"device",n:c.devCount,ml:total(c),oil:c.oil,text:"Продан аппарат: "+dn+(x.own?" (своя цена)":x.off?" (скидка 10%)":"")});
+    if(x.pack){var m=plan==="p6"?6:12;c.paidUntil=addMonths(d0,m);c.pack={sum:x.sum,months:m,until:c.paidUntil};if(x.sum)addTx("in","Аппарат + "+m+" мес.",x.sum,nm,c.id,d0)}
+    else if(x.own){if(x.sum)addTx("in",x.f?(plan==="single"?"Аппарат + заправка":"Аппарат + первый месяц"):"Продажа аппарата",x.sum,nm,c.id,d0);if(x.f&&plan==="month")c.paidUntil=addMonths(d0,1)}
     else{addTx("in","Продажа аппарата",x.base-x.off,nm,c.id,d0);
       if(x.f){addTx("in",plan==="single"?"Заправка":"Подписка",x.f,nm,c.id,d0);if(plan==="month")c.paidUntil=addMonths(d0,1)}}
-    hist(c,{d:d0,type:"pay",text:"Оплата "+money(x.sum)});
+    hist(c,{d:d0,type:"pay",text:x.sum?"Оплата "+money(x.sum):"Без оплаты"});
     D.clients.push(c);U.cf="on";done("Клиент добавлен",s);
   });
 }
