@@ -218,12 +218,13 @@ var DEF={
   v:4,clients:[],tx:[],devices:[],oils:[],
   settings:{
     tiers:[
-      {name:"до 65 м²",dev:1,ml:120,month:3690,device:15990,p6:32990,p12:47990},
-      {name:"до 200 м²",dev:2,ml:220,month:3990,device:18990,p6:37990,p12:52990},
-      {name:"до 350 м²",dev:2,ml:350,month:4490,device:20990,p6:42990,p12:57990}
+      {name:"до 70 м²",dev:1,ml:100,month:2490,device:7990,p6:19990,p12:32990,model:["mini","a500","wall"]},
+      {name:"до 200 м²",dev:1,ml:250,month:2990,device:11990,p6:26990,p12:41990,model:["a500","wall"]},
+      {name:"до 350 м²",dev:2,ml:500,month:4290,device:19990,p6:40990,p12:59990,model:["a500","wall"]},
+      {name:"до 500 м²",dev:2,ml:550,month:6490,device:24990,p6:56990,p12:89990,model:["wall","a500"]}
     ],
-    refill:[[50,1490],[80,1890],[100,2690],[120,2790],[150,2890],[180,3290],[200,3390],[220,3490],[250,3590]],
-    lastBackup:null
+    lastBackup:null,
+    pv:3 // 2 — прайс 31.12.2026, 3 — масло до 350 м² по 250 мл в аппарат
   }
 };
 var D;
@@ -233,6 +234,8 @@ function norm(s){return String(s||"").toLowerCase().replace(/[^a-zа-яё0-9]/g,
 function upgrade(o){
   if(!o||typeof o!=="object")o={};
   ["clients","tx","devices","oils"].forEach(function(k){if(!Array.isArray(o[k]))o[k]=[]});
+  if(o.settings&&!(+o.settings.pv>=2)){delete o.settings.tiers;o.settings.pv=3}
+  if(o.settings&&+o.settings.pv===2){(o.settings.tiers||[]).forEach(function(t){if(t.name==="до 350 м²"&&+t.ml===350)t.ml=500});o.settings.pv=3}
   o.settings=Object.assign(clone(DEF.settings),o.settings||{});
   if(o.v===3){DEV.forEach(function(d){var x=byId(o.devices,d[0]);if(x&&(+x.cost===3614||+x.cost===1821))x.cost=d[3]});o.devices.forEach(function(d){delete d.photo});o.v=4}
   if(o.v!==4){
@@ -285,14 +288,16 @@ function sum(a,f){return a.reduce(function(s,x){return s+f(x)},0)}
 function avgCostL(){var s=D.oils.filter(function(o){return +o.ml>0&&+o.costL>0});if(!s.length)s=D.oils.filter(function(o){return +o.costL>0}).map(function(o){return{ml:1,costL:o.costL}});var ml=sum(s,function(o){return +o.ml});return ml?sum(s,function(o){return o.ml*o.costL})/ml:COST_L}
 function oilCost(ml,id){var o=byId(D.oils,id);return ml*((o&&+o.costL)||avgCostL())/1000}
 function devCost(id){var d=byId(D.devices,id)||D.devices[0];return d?+d.cost||0:0}
+function refills(){return st().tiers.map(function(t){return[+t.ml,+t.month]}).sort(function(a,b){return a[0]-b[0]})}
+function clientRefill(c){var t=st().tiers[c.tier];return t?+t.month:refillPrice(total(c))}
 function refillPrice(ml){
-  ml=+ml||0;if(ml<=0)return 0;var t=st().refill.slice().sort(function(a,b){return a[0]-b[0]});if(!t.length)return 0;
+  ml=+ml||0;if(ml<=0)return 0;var t=refills();if(!t.length)return 0;
   for(var i=0;i<t.length;i++)if(ml<=t[i][0])return +t[i][1];
   var last=t[t.length-1];return Math.ceil(ml/last[0]*last[1]/100)*100-10;
 }
 function total(c){return(+c.ml||0)*(+c.devCount||1)}
 function clientMonth(c){
-  var visits=30/Math.max(1,+c.intervalDays||30),inc=c.mode==="single"?refillPrice(total(c))*visits:+c.price||0;
+  var visits=30/Math.max(1,+c.intervalDays||30),inc=c.mode==="single"?clientRefill(c)*visits:+c.price||0;
   if(c.pack&&c.pack.until>=today())inc=(c.pack.sum-devCost(c.device)*(+c.devCount||1))/c.pack.months;
   return inc-oilCost(total(c)*visits,c.oil);
 }
@@ -368,12 +373,13 @@ function newClient(){
   var models=h("div",{class:"models"}),next=h("div",{class:"note"});
   var priceRow=row("Аппарат",""),own=null,sumB=h("b"),sumI=inp("number","",{"aria-label":"Своя сумма"}),pen=h("button",{type:"button",class:"pen","aria-label":"Изменить сумму",onclick:function(){own=nums().list;sumI.value=own;calc();sumI.focus();sumI.select()},html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.5.5a2.100 2.100 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg>'}),totalRow=h("div",{class:"row total pay"},h("span",null,"Итого"),h("div",{class:"amt"},sumB,sumI,pen)),wasT=h("span"),was=h("div",{class:"was"},wasT,h("button",{type:"button",onclick:function(){own=null;calc()}},"Вернуть цену")),disc=check("Скидка 10%",false,calc),first=check("Первый месяц",true,calc);
   function T(){return st().tiers[tier]}
-  function setTier(){ml.value=Math.round(T().ml/T().dev);cnt.value=T().dev;calc()}
-  function drawModels(){models.innerHTML="";D.devices.forEach(function(d){add(models,h("button",{type:"button",class:"model"+(d.id===dev?" on":""),"aria-pressed":d.id===dev?"true":"false",onclick:function(){dev=d.id;drawModels();calc()}},photo(d,"ph"),h("span",null,d.name)))})}
+  function dose(){var x=T().ml/T().dev;return Math.round(dev==="mini"?Math.min(400,x*1.5):x)} // Mini слабее, распыляет дольше
+  function setTier(){var ok=(T().model||[]).map(function(i){return byId(D.devices,i)}).filter(Boolean),bestD=ok.filter(function(d){return +d.stock>=T().dev})[0]||ok[0];if(bestD){dev=bestD.id;drawModels()}ml.value=dose();cnt.value=T().dev;calc()}
+  function drawModels(){models.innerHTML="";D.devices.forEach(function(d){add(models,h("button",{type:"button",class:"model"+(d.id===dev?" on":""),"aria-pressed":d.id===dev?"true":"false",onclick:function(){var auto=val(ml)===dose();dev=d.id;if(auto)ml.value=dose();drawModels();calc()}},photo(d,"ph"),h("span",null,d.name)))})}
   function n(){return Math.max(1,Math.round(val(cnt)))}
   function nums(){
     var pack=plan==="p6"||plan==="p12",base=pack?T()[plan]:T().device,off=disc.i.checked?Math.round(base*.1):0;
-    var f=pack||!first.i.checked?0:plan==="single"?refillPrice(val(ml)*n()):T().month;
+    var f=pack||!first.i.checked?0:T().month;
     var l=base-off+f;return{pack:pack,base:base,off:off,f:f,list:l,own:own!==null&&own!==l,sum:own===null?l:own};
   }
   function calc(){
@@ -383,7 +389,7 @@ function newClient(){
     disc.b.textContent=disc.i.checked?"−"+money(x.off):"";
     first.el.style.display=x.pack?"none":"";
     first.t.textContent=plan==="single"?"Первая заправка":"Первый месяц";
-    first.b.textContent=money(plan==="single"?refillPrice(val(ml)*n()):T().month);
+    first.b.textContent=money(T().month);
     var ed=own!==null;sumB.textContent=money(x.sum);sumB.style.display=pen.style.display=ed?"none":"";sumI.style.display=ed?"":"none";totalRow.lastChild.style.marginRight=ed?"0":"";was.style.display=ed?"":"none";wasT.textContent="По прайсу "+money(x.list);
     next.textContent="Следующая заправка: "+fmt(addDays(date.value||today(),Math.max(1,Math.round(val(every))||28)))+". Посчиталась сама.";
   }
@@ -424,7 +430,7 @@ function openClient(c){
     h("div",{class:"card",style:"margin-top:14px;display:flex;gap:14px;align-items:center"},photo(d,"ph"),h("div",{style:"min-width:0"},h("b",null,d?d.name:"Аппарат не указан"),h("div",{class:"sub"},(c.devCount||1)+" шт. · по "+c.ml+" мл"))),
     h("div",{class:"box",style:"margin-top:0"},
       row("Аромат",aroma(c)||"—"),on?row("Следующая заправка",fmt(c.nextRefill)):null,row("Заправка раз в",c.intervalDays+" "+plural(c.intervalDays,"день","дня","дней")),
-      c.mode==="single"?row("Цена заправки",money(refillPrice(total(c)))):row("Подписка в месяц",money(c.price)),row("Оплата",p.text)),
+      c.mode==="single"?row("Цена заправки",money(clientRefill(c))):row("Подписка в месяц",money(c.price)),row("Оплата",p.text)),
     c.address?h("a",{class:"sub",style:"margin-top:14px;padding:6px 0",href:"https://2gis.kg/bishkek/search/"+encodeURIComponent(c.address),target:"_blank",rel:"noopener"},c.address):null,
     c.phone||c.contact?h("div",{style:"padding:6px 0"},[c.phone,c.contact].filter(Boolean).join(", ")):null,
     c.notes?h("div",{class:"note"},c.notes):null,
@@ -453,8 +459,8 @@ function editClient(c){
       done("Сохранено",s)});
 }
 function refill(c){
-  var single=c.mode==="single",ml=inp("number",total(c)),oil=sel(oilOptions("Не со склада"),c.oil),price=inp("number",refillPrice(total(c))),got=check("Деньги получил",true,function(){});
-  ml.addEventListener("input",function(){price.value=refillPrice(val(ml))});
+  var single=c.mode==="single",ml=inp("number",total(c)),oil=sel(oilOptions("Не со склада"),c.oil),price=inp("number",clientRefill(c)),got=check("Деньги получил",true,function(){});
+  
   sheet("Заправка: "+c.name,[fld("Сколько залил всего, мл",ml),fld("Аромат",oil),
     single?[fld("Цена, сом",price),h("div",{class:"box"},got.el)]:null,
     h("div",{class:"note",style:"margin-top:16px"},"Следующая заправка: "+fmt(addDays(today(),+c.intervalDays||28)))],"Заправил",function(){
@@ -599,9 +605,8 @@ function calcSheet(){
 }
 function priceSheet(){
   var body=[h("div",{class:"brand"},h("div",{class:"logo"},"NOTA"),h("div",{class:"sub"},"AROMA MARKETING"))];
-  st().tiers.forEach(function(t){body.push(h("div",{class:"card",style:"margin-top:12px"},h("div",{class:"name"},"Помещение "+t.name),h("div",null,row(t.dev>1?"Аппараты, "+t.dev+" шт.":"Аппарат",money(t.device)),row("Подписка в месяц",money(t.month)),row("6 месяцев с аппаратом",money(t.p6)),row("12 месяцев с аппаратом",money(t.p12)))))});
-  body.push(h("h3",{class:"sec"},"Заправка без подписки"));
-  body.push(h("table",null,h("tr",null,h("th",null,"Объём"),h("th",null,"Цена")),st().refill.slice().sort(function(a,b){return a[0]-b[0]}).map(function(r){return h("tr",null,h("td",null,r[0]+" мл"),h("td",null,h("b",null,money(r[1]))))})));
+  st().tiers.forEach(function(t){body.push(h("div",{class:"card",style:"margin-top:12px"},h("div",{class:"name"},t.name.charAt(0).toUpperCase()+t.name.slice(1)),h("div",null,row(t.dev>1?"Аппараты, "+t.dev+" шт.":"Аппарат",money(t.device)),row("Подписка в месяц",money(t.month)),row("6 месяцев с аппаратом",money(t.p6)),row("12 месяцев с аппаратом",money(t.p12)))))});
+  body.push(h("div",{class:"note"},"Разовая заправка без подписки стоит как один месяц."));
   body.push(h("h3",{class:"sec"},"Ароматы"));body.push(h("div",{class:"card"},D.oils.map(function(o){return h("div",{style:"padding:6px 0"},o.name)})));
   sheet("Прайс",body);
 }
@@ -610,15 +615,14 @@ function profitSheet(){
   var body=[h("div",{class:"card",style:"margin-top:14px"},h("div",{class:"sub",style:"margin:0 0 6px"},"С активных клиентов в месяц"),h("div",{class:"big "+(m<0?"minus":"plus")},money(m)))];
   if(a.length)body.push(a.map(function(c){return[c,clientMonth(c)]}).sort(function(x,y){return y[1]-x[1]}).map(function(x){return h("div",{class:"li"},h("div",null,x[0].name),h("span",{class:"r "+(x[1]<0?"minus":"plus")},money(x[1])))}));
   var pr1=st().tiers[0].device;
-  body.push(h("h3",{class:"sec"},"Аппараты"));
+  body.push(h("h3",{class:"sec"},"Аппараты, цена "+st().tiers[0].name));
   body.push(h("table",null,h("tr",null,h("th",null,""),h("th",null,"Встаёт"),h("th",null,"Продаю"),h("th",null,"Прибыль")),D.devices.map(function(d){return h("tr",null,h("td",{class:"w"},d.name),h("td",null,num(d.cost)),h("td",null,num(pr1)),h("td",{class:pr1-d.cost<0?"minus":"plus"},h("b",null,num(pr1-d.cost))))})));
   body.push(h("h3",{class:"sec"},"Масла"));
   body.push(h("table",null,h("tr",null,h("th",null,""),h("th",null,"1 литр встаёт"),h("th",null,"200 мл")),D.oils.map(function(o){return h("tr",null,h("td",{class:"w"},o.name),h("td",null,num(o.costL)),h("td",null,num(o.costL/5)))})));
   body.push(h("button",{class:"btn mt",onclick:editCost},"Изменить себестоимость"));
   body.push(h("div",{class:"note"},"Доставка уже внутри. Когда вносишь закуп, себестоимость пересчитывается сама."));
   body.push(h("h3",{class:"sec"},"С одной заправки"));
-  body.push(h("table",null,h("tr",null,h("th",null,"Объём"),h("th",null,"Встаёт"),h("th",null,"Продаю"),h("th",null,"Прибыль")),st().refill.slice().sort(function(a,b){return a[0]-b[0]}).map(function(r){var c=oilCost(r[0]);return h("tr",null,h("td",null,r[0]+" мл"),h("td",null,num(c)),h("td",null,num(r[1])),h("td",{class:"plus"},h("b",null,num(r[1]-c))))})));
-  body.push(h("button",{class:"btn mt",onclick:editRefill},"Изменить цены заправок"));
+  body.push(h("table",null,h("tr",null,h("th",null,"Объём"),h("th",null,"Встаёт"),h("th",null,"Продаю"),h("th",null,"Прибыль")),refills().map(function(r){var c=oilCost(r[0]);return h("tr",null,h("td",null,r[0]+" мл"),h("td",null,num(c)),h("td",null,num(r[1])),h("td",{class:"plus"},h("b",null,num(r[1]-c))))})));
   body.push(h("h3",{class:"sec"},"С тарифов"));
   st().tiers.forEach(function(t,i){var dc=t.dev*devCost(),oc=oilCost(t.ml),r=function(n,p,c){return h("tr",null,h("td",{class:"w"},n),h("td",null,num(c)),h("td",null,num(p)),h("td",{class:p-c<0?"minus":"plus"},h("b",null,num(p-c))))};
     body.push(h("div",{style:"display:flex;justify-content:space-between;align-items:center;margin-top:14px"},h("b",null,t.name),h("button",{class:"btn link",style:"width:auto;text-decoration:underline",onclick:function(){editTier(i)}},"Изменить цены")));
@@ -628,9 +632,6 @@ function profitSheet(){
 }
 function editCost(){var F=[];function f(x,k){var i=inp("number",x[k]);F.push([x,k,i]);return fld(x.name,i)}
   sheet("Себестоимость",[h("h3",{class:"sec"},"1 аппарат, сом"),D.devices.map(function(d){return f(d,"cost")}),h("h3",{class:"sec"},"1 литр масла, сом"),D.oils.map(function(o){return f(o,"costL")})],"Сохранить",function(){var s=snap();F.forEach(function(x){x[0][x[1]]=Math.round(val(x[2]))});done("Себестоимость сохранена",s)})}
-function editRefill(){var I=[],box=h("div");function line(a,b){var x=[inp("number",a,{"aria-label":"мл"}),inp("number",b,{"aria-label":"цена"})];I.push(x);add(box,h("div",{class:"g2",style:"margin-top:8px"},x[0],x[1]))}
-  st().refill.forEach(function(r){line(r[0],r[1])});
-  sheet("Цены заправок",[h("div",{class:"g2"},h("label",{style:"margin-bottom:0"},"Объём, мл"),h("label",{style:"margin-bottom:0"},"Цена, сом")),box,h("button",{class:"btn link mt",onclick:function(){line("","")}},"Добавить строку"),h("div",{class:"note"},"Чтобы убрать строку, сотри её цену.")],"Сохранить",function(){var r=I.map(function(x){return[val(x[0]),val(x[1])]}).filter(function(r){return r[0]&&r[1]}).sort(function(a,b){return a[0]-b[0]});if(!r.length){toast("Нужна хотя бы одна цена");return}var s=snap();st().refill=r;done("Цены сохранены",s)})}
 function editTier(i){var t=st().tiers[i],F={},K=[["device","Аппарат, сом"],["month","Подписка в месяц, сом"],["p6","6 месяцев с аппаратом, сом"],["p12","12 месяцев с аппаратом, сом"],["dev","Сколько аппаратов"],["ml","Масла на заправку всего, мл"]];
   sheet("Цены "+t.name,K.map(function(k){F[k[0]]=inp("number",t[k[0]]);return fld(k[1],F[k[0]])}),"Сохранить",function(){var bad=K.some(function(k){return!val(F[k[0]])});if(bad){toast("Заполни все поля");return}var s=snap();K.forEach(function(k){t[k[0]]=Math.round(val(F[k[0]]))});done("Цены сохранены",s)})}
 
@@ -740,8 +741,8 @@ function ask(text){
   /* у кого скоро кончится оплата */
   if(!byName&&has("оплат","подписк")&&has("конч","заканч","истек","скоро","продл")){var so=(filt?pick(act):act).filter(function(c){return c.mode!=="single"&&c.paidUntil&&c.paidUntil>=today0&&c.paidUntil<=addDays(today0,14)}).sort(function(a,b){return a.paidUntil.localeCompare(b.paidUntil)});return R(so.length?"Скоро кончится оплата: "+pl(so.length,CL):"В ближайшие 14 дней оплата ни у кого не кончается",[],so,function(c){return pay(c).text+" · "+money(c.price)})}
   /* 1. объём → себестоимость и цена */
-  if(mlN&&!byName&&(has("вста","стоит","стои","цен","прода","себестоим","обход","выход","прибыл","почем","сколько"))&&!stock){var oc=oilCost(mlN,oils[0]&&oils[0].id),pr=refillPrice(mlN),mxr=Math.max.apply(null,st().refill.map(function(r){return +r[0]}));if(mlN>mxr)return R((oils[0]?oils[0].name+", ":"")+(mlN>=1000?litres(mlN):num(mlN)+" мл"),["Мне встаёт в "+money(oc)]);return R((mlN>=1000?litres(mlN):num(mlN)+" мл")+(oils[0]?" "+oils[0].name:""),["Мне встаёт в "+money(oc),"Продаю за "+money(pr),"Прибыль "+money(pr-oc)])}
-  if(fill&&!byName&&!mlN&&has("стоит","стои","цен","почем"))return R("Цены заправок",st().refill.map(function(r){return r[0]+" мл: "+money(r[1])}));
+  if(mlN&&!byName&&(has("вста","стоит","стои","цен","прода","себестоим","обход","выход","прибыл","почем","сколько"))&&!stock){var oc=oilCost(mlN,oils[0]&&oils[0].id),pr=refillPrice(mlN),mxr=Math.max.apply(null,refills().map(function(r){return +r[0]}));if(mlN>mxr)return R((oils[0]?oils[0].name+", ":"")+(mlN>=1000?litres(mlN):num(mlN)+" мл"),["Мне встаёт в "+money(oc)]);return R((mlN>=1000?litres(mlN):num(mlN)+" мл")+(oils[0]?" "+oils[0].name:""),["Мне встаёт в "+money(oc),"Продаю за "+money(pr),"Прибыль "+money(pr-oc)])}
+  if(fill&&!byName&&!mlN&&has("стоит","стои","цен","почем"))return R("Цены заправок",refills().map(function(r){return "до "+r[0]+" мл: "+money(r[1])}));
   /* 2. долги */
   if(debt){var ds=(filt?pick(act):act).filter(function(c){return pay(c).due});return R(ds.length?"Не оплатили: "+pl(ds.length,CL):byName&&found[0]?found[0].name+": "+pay(found[0]).text:"Все оплатили",ds.length?["Всего ждёшь "+money(sum(ds,function(c){return +c.price||0}))]:[],ds,function(c){return pay(c).text+" · "+money(c.price)})}
   if(byName&&found.length===1&&has("сколько")&&has("заплат","оплат","платит","плат")){var z=found[0];return R(z.name,["Всего заплатил "+money(paidTotal(z)),z.mode==="single"?"Платит за каждую заправку "+money(refillPrice(total(z))):"Подписка "+money(z.price)+" в месяц",pay(z).text],found)}
